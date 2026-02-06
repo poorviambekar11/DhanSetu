@@ -1,0 +1,407 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>KYC</h1>
+
+<style>
+  /* --- Card Container --- */
+  .card {
+    max-width: 900px;
+    margin: 0 auto;
+    padding: 2rem;
+    background: #fff;
+    border-radius: 10px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  }
+
+  /* --- Buttons above the form --- */
+  .actions {
+    display: flex;
+    justify-content: center;
+    gap: 1rem;
+    margin-bottom: 1.5rem;
+  }
+
+  /* --- KYC Form Layout --- */
+  #kyc-form {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+  }
+
+  .grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1.5rem;
+  }
+
+  label {
+    display: flex;
+    flex-direction: column;
+    font-weight: 600;
+    color: #333;
+  }
+
+  label span {
+    margin-bottom: 6px;
+    font-size: 15px;
+  }
+
+  input,
+  select {
+    padding: 10px;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+    font-size: 16px;
+    transition: border-color 0.2s;
+  }
+
+  input:focus,
+  select:focus {
+    border-color: #007bff;
+    outline: none;
+  }
+
+  label.full {
+    grid-column: span 2;
+  }
+
+  /* --- Buttons --- */
+  .btn {
+    background-color: #007bff;
+    color: white;
+    border: none;
+    padding: 10px 22px;
+    border-radius: 6px;
+    font-size: 16px;
+    cursor: pointer;
+    transition: background-color 0.3s;
+  }
+
+  .btn:hover {
+    background-color: #0056b3;
+  }
+
+  .btn.secondary {
+    background-color: #6c757d;
+  }
+
+  .btn.secondary:hover {
+    background-color: #5a6268;
+  }
+
+  /* --- KYC Result Box --- */
+  #kyc-result {
+    margin-top: 1rem;
+    padding: 1rem;
+    border-radius: 6px;
+    background: #f8f9fa;
+    border: 1px solid #ddd;
+  }
+
+  /* --- Responsive --- */
+  @media (max-width: 700px) {
+    .grid {
+      grid-template-columns: 1fr;
+    }
+    label.full {
+      grid-column: span 1;
+    }
+  }
+</style>
+
+<div class="card">
+  <div id="eligibility-banner" class="alert" style="display:none; margin-bottom:12px"></div>
+  <div class="actions">
+    <button id="kyc-start" class="btn">Start KYC</button>
+  </div>
+
+  <form id="kyc-form">
+    <div class="grid">
+      <label>
+        <span>Full Name</span>
+        <input type="text" name="name" required />
+      </label>
+      <label>
+        <span>Date of Birth</span>
+        <input type="date" name="dob" required />
+      </label>
+    </div>
+
+    <div class="grid">
+      <label>
+        <span>Email</span>
+        <input type="email" name="email" id="kyc-email" />
+      </label>
+      <label>
+        <span>Phone</span>
+        <input type="tel" name="phone" id="kyc-phone" />
+      </label>
+    </div>
+
+    <div class="grid">
+      <label>
+        <span>Gov ID Type</span>
+        <select name="gov_id_type">
+          <option value="aadhaar">Aadhaar</option>
+          <option value="pan">PAN</option>
+          <option value="passport">Passport</option>
+          <option value="generic" selected>Other</option>
+        </select>
+      </label>
+      <label>
+        <span>Gov ID Number</span>
+        <input type="text" name="gov_id" required />
+      </label>
+    </div>
+
+    <div class="grid">
+      <label class="full">
+        <span>Address</span>
+        <input type="text" name="address" required />
+      </label>
+    </div>
+
+    <div class="grid">
+      <label class="full">
+        <span>Address Line 2</span>
+        <input type="text" name="address2" />
+      </label>
+    </div>
+
+    <div class="grid">
+      <label>
+        <span>City</span>
+        <input type="text" name="city" />
+      </label>
+      <label>
+        <span>State</span>
+        <input type="text" name="state" />
+      </label>
+    </div>
+
+    <div class="grid">
+      <label>
+        <span>Pincode</span>
+        <input type="text" name="pincode" />
+      </label>
+      <label>
+        <span>ID Issuer</span>
+        <input type="text" name="id_issuer" />
+      </label>
+    </div>
+
+    <div class="grid">
+      <label>
+        <span>ID Expiry</span>
+        <input type="date" name="id_expiry" />
+      </label>
+    </div>
+
+    <div class="actions">
+      <button type="submit" class="btn">Finalize KYC</button>
+    </div>
+  </form>
+
+  <div id="kyc-result" class="result" hidden></div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  window.KYCUI = { 
+    start: "/api/kyc/start", 
+    finalize: "/api/kyc/finalize", 
+    myPdf: "/api/kyc/me/pdf" 
+  };
+  document.addEventListener('DOMContentLoaded', async ()=>{
+    const emailInput = document.getElementById('kyc-email');
+    const phoneInput = document.getElementById('kyc-phone');
+
+    // --- Selfie capture ---
+    const selfiePanel = document.createElement('div');
+    selfiePanel.className = 'card';
+    selfiePanel.style.maxWidth = '900px';
+    selfiePanel.style.margin = '16px auto';
+    selfiePanel.innerHTML = `
+      <h3 style="color:#000">Capture Selfie (optional but recommended)</h3>
+      <div style="display:flex; gap:16px; align-items:flex-start; flex-wrap:wrap;">
+        <video id="selfie-video" autoplay playsinline style="width:320px; height:240px; background:#000; border-radius:6px"></video>
+        <canvas id="selfie-canvas" width="320" height="240" style="display:none"></canvas>
+        <img id="selfie-preview" alt="Preview" style="width:160px; height:120px; object-fit:cover; border:1px solid #ddd; border-radius:6px" />
+      </div>
+      <div class="actions" style="margin-top:12px; justify-content:flex-start; gap:8px">
+        <button type="button" class="btn" id="selfie-open">Open Camera</button>
+        <button type="button" class="btn secondary" id="selfie-capture">Capture</button>
+        <small id="selfie-status" style="margin-left:8px"></small>
+      </div>
+    `;
+    const card = document.querySelector('.card');
+    if(card) card.parentNode.insertBefore(selfiePanel, card.nextSibling);
+
+    let mediaStream;
+    const v = document.getElementById('selfie-video');
+    const c = document.getElementById('selfie-canvas');
+    const p = document.getElementById('selfie-preview');
+    const st = document.getElementById('selfie-status');
+    const btnOpen = document.getElementById('selfie-open');
+    const btnCap = document.getElementById('selfie-capture');
+    
+    // Stop camera stream helper function
+    function stopCamera() {
+      if (mediaStream) {
+        mediaStream.getTracks().forEach(track => track.stop());
+        mediaStream = null;
+        if (v) v.srcObject = null;
+      }
+    }
+    
+    // Upload selfie function
+    async function uploadSelfie(dataUrl) {
+      try {
+        st.textContent = 'Uploading...';
+        st.style.color = '#007bff';
+        
+        const r = await postJSON('/api/kyc/upload-selfie', { image_data: dataUrl });
+        
+        if (r.ok) {
+          st.textContent = 'Selfie captured and uploaded successfully';
+          st.style.color = '#28a745';
+        } else {
+          st.textContent = r.data.error || 'Upload failed';
+          st.style.color = '#dc3545';
+        }
+      } catch(err) {
+        console.error('Upload error:', err);
+        st.textContent = 'Upload error. Please try again.';
+        st.style.color = '#dc3545';
+      }
+    }
+    
+    if(btnOpen){ 
+      btnOpen.addEventListener('click', async ()=>{
+        try{
+          // Stop any existing stream first
+          stopCamera();
+          
+          // Check for camera support
+          if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            st.textContent = 'Camera not supported in this browser';
+            st.style.color = '#dc3545';
+            return;
+          }
+          
+          // Request camera access with better constraints
+          const constraints = {
+            video: {
+              facingMode: 'user',
+              width: { ideal: 640, max: 1280 },
+              height: { ideal: 480, max: 720 },
+              aspectRatio: { ideal: 4/3 }
+            },
+            audio: false
+          };
+          
+          mediaStream = await navigator.mediaDevices.getUserMedia(constraints);
+          
+          if (v) {
+            v.srcObject = mediaStream;
+            v.onloadedmetadata = () => {
+              v.play().catch(err => {
+                console.error('Video play error:', err);
+                st.textContent = 'Camera access granted but video playback failed';
+                st.style.color = '#dc3545';
+              });
+            };
+            st.textContent = 'Camera ready';
+            st.style.color = '#28a745';
+            btnOpen.textContent = 'Close Camera';
+          }
+        }catch(e){
+          console.error('Camera error:', e);
+          let errorMsg = 'Camera error: ';
+          if (e.name === 'NotAllowedError' || e.name === 'PermissionDeniedError') {
+            errorMsg += 'Camera permission denied. Please allow camera access.';
+          } else if (e.name === 'NotFoundError' || e.name === 'DevicesNotFoundError') {
+            errorMsg += 'No camera found.';
+          } else if (e.name === 'NotReadableError' || e.name === 'TrackStartError') {
+            errorMsg += 'Camera is already in use by another application.';
+          } else if (e.name === 'OverconstrainedError' || e.name === 'ConstraintNotSatisfiedError') {
+            errorMsg += 'Camera does not support required constraints.';
+          } else {
+            errorMsg += e.message || 'Unknown camera error';
+          }
+          st.textContent = errorMsg;
+          st.style.color = '#dc3545';
+          mediaStream = null;
+        }
+      }); 
+    }
+    
+    if(btnCap){ 
+      btnCap.addEventListener('click', async ()=>{
+        if(!v || !c) { 
+          st.textContent = 'Camera not ready';
+          st.style.color = '#dc3545';
+          return; 
+        }
+        
+        if (!mediaStream) {
+          st.textContent = 'Please open camera first';
+          st.style.color = '#dc3545';
+          return;
+        }
+        
+        try {
+          const ctx = c.getContext('2d');
+          // Set canvas size to match video dimensions
+          c.width = v.videoWidth || 320;
+          c.height = v.videoHeight || 240;
+          ctx.drawImage(v, 0, 0, c.width, c.height);
+          
+          // Create preview with proper aspect ratio and upload immediately
+          const previewDataUrl = c.toDataURL('image/jpeg', 0.8);
+          p.src = previewDataUrl;
+          
+          // Auto-upload the captured photo
+          await uploadSelfie(previewDataUrl);
+          
+          // Stop camera after capture to save battery
+          stopCamera();
+          if (btnOpen) btnOpen.textContent = 'Open Camera';
+        } catch (error) {
+          console.error('Capture error:', error);
+          st.textContent = 'Failed to capture photo';
+          st.style.color = '#dc3545';
+        }
+      }); 
+    }
+    
+    // Cleanup camera on page unload
+    window.addEventListener('beforeunload', stopCamera);
+
+    // --- Eligibility banner ---
+    try{
+      const r = await fetch('/api/loan/my', {credentials:'include'});
+      if(r.ok){
+        const data = await r.json();
+        const items = data.items || [];
+        if(items.length){
+          const latest = items[0];
+          const box = document.getElementById('eligibility-banner');
+          if(box){
+            if((latest.status||'').toLowerCase()==='draft' && (latest.prediction||'').toLowerCase()==='eligible'){
+              box.className = 'alert success';
+              box.textContent = 'You are eligible for a loan. Please complete your KYC to proceed.';
+              box.style.display = 'block';
+            } else if((latest.prediction||'').toLowerCase()==='ineligible'){
+              box.className = 'alert error';
+              box.textContent = 'You are currently not eligible based on the latest information.';
+              box.style.display = 'block';
+            }
+          }
+        }
+      }
+    }catch{}
+  });
+</script>
+{% endblock %}
